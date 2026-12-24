@@ -188,6 +188,8 @@ html,body{height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFo
 .sheet-status.ok{color:var(--gr)}
 .sheet-status.err{color:var(--re)}
 .dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -272,8 +274,8 @@ html,body{height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFo
           <div class="fr"><label>Observación interna</label><input type="text" id="m-obs" placeholder="Ej: revisar para catálogo"></div>
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2);margin:4px 0 12px;">
-          <input type="checkbox" id="m-feedback" checked style="width:18px;height:18px;accent-color:var(--or);">
-          Registrar como sugerencia para catálogo
+          <input type="checkbox" id="m-feedback" style="width:18px;height:18px;accent-color:var(--or);">
+          Registrar sugerencia independiente para catálogo (opcional)
         </label>
         <button class="btn-submit" onclick="agregarManual()">Agregar a cotización</button>
       </div>
@@ -285,8 +287,9 @@ html,body{height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFo
       <div class="cot-hdr">
         <div class="cot-hdr-grid">
           <div><div class="cot-lbl">Cliente / Empresa</div><input class="cot-inp" id="c-cliente" type="text" placeholder="Nombre o empresa"></div>
-          <div><div class="cot-lbl">Folio</div><input class="cot-inp" id="c-folio" type="text" placeholder="COT-001"></div>
+          <div><div class="cot-lbl">Folio</div><input class="cot-inp" id="c-folio" type="text" readonly placeholder="Pendiente de CRM"></div>
         </div>
+        <div style="margin-bottom:8px"><div class="cot-lbl">ClienteID (opcional, del CRM)</div><input class="cot-inp" id="c-cliente-id" type="text" placeholder="Si hay nombres similares, pega el ID exacto"></div>
         <div style="margin-bottom:8px"><div class="cot-lbl">Servicio / Descripción</div><input class="cot-inp" id="c-desc" type="text" placeholder="Ej: Mantenimiento correctivo oficinas"></div>
         <div style="margin-bottom:8px"><div class="cot-lbl">Línea de servicio seleccionada</div><input class="cot-inp" id="c-linea" type="text" readonly></div>
         <div class="cot-hdr-grid" style="margin-bottom:8px">
@@ -328,7 +331,7 @@ html,body{height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFo
             <svg viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
             Solo WhatsApp (texto)
           </button>
-          <button class="btn-new" onclick="nuevaCotizacion()">Nueva cotización / siguiente folio</button>
+
         </div>
       </div>
     </div>
@@ -512,8 +515,9 @@ const DEFAULT_CFG = {
   alcance: 'Alcance ejecutivo conforme a las partidas autorizadas. Incluye mano de obra, ejecución del servicio y pruebas básicas de funcionamiento cuando aplique.',
   obs: 'Vigencia de cotización: {vigencia}.\nCondición comercial: {anticipo}.\nTiempo estimado de ejecución sujeto a condiciones de acceso, horarios permitidos, disponibilidad de materiales, tiempos de secado y hallazgos durante la intervención.\nCualquier trabajo adicional deberá ser autorizado por el cliente antes de ejecutarse.\nLa mano de obra queda respaldada sobre los trabajos ejecutados. No cubre fallas derivadas de instalaciones existentes ocultas, materiales preexistentes deteriorados, humedad activa, mal uso o movimientos posteriores.'
 };
-let folioNum = 1;
-let folioMarcado = false;
+let catalogValidated = false;
+function ayMoney(value) { return Math.round((Number(value) + Number.EPSILON) * 100) / 100; }
+function ayTotals(rows) { const amounts=rows.map(x=>ayMoney(Number(x.cant)*ayMoney(x.precio))); const subtotal=ayMoney(amounts.reduce((a,b)=>a+b,0)); const iva=ayMoney(amounts.reduce((a,b)=>a+ayMoney(b*0.16),0)); return {subtotal,iva,total:ayMoney(subtotal+iva)}; }
 
 // ==================== INIT ====================
 function init() {
@@ -551,7 +555,7 @@ function loadConfig() {
   setSelectValue('cfg-anticipo-default', cfg.anticipoDefault || DEFAULT_CFG.anticipoDefault);
   if (cfg.obs) document.getElementById('cfg-obs').value = cfg.obs;
   if (cfg.alcance) document.getElementById('cfg-alcance').value = cfg.alcance;
-  if (cfg.folioNum) folioNum = cfg.folioNum;
+
 }
 
 function guardarConfig() {
@@ -568,7 +572,6 @@ function guardarConfig() {
     anticipoDefault: document.getElementById('cfg-anticipo-default').value || DEFAULT_CFG.anticipoDefault,
     obs: document.getElementById('cfg-obs').value.trim(),
     alcance: document.getElementById('cfg-alcance').value.trim(),
-    folioNum,
   };
   try { localStorage.setItem('ay_cfg', JSON.stringify(cfg)); } catch(e) {}
   setSelectValue('c-vigencia', cfg.vigenciaDefault || DEFAULT_CFG.vigenciaDefault);
@@ -613,6 +616,7 @@ async function syncSheets() {
     const parsed = parseSheetCSV(text);
     if (parsed.length > 0) {
       catalog = parsed;
+      catalogValidated = true;
       buildCats();
       renderResults(document.getElementById('si').value);
       setSheetStatus('ok', `✓ ${parsed.length} servicios cargados desde Google Sheets`);
@@ -621,9 +625,9 @@ async function syncSheets() {
       throw new Error('Sin datos');
     }
   } catch(e) {
-    setSheetStatus('err', '⚠ No se pudo conectar. Usando catálogo local.');
-    showToast('⚠️ Sin conexión — usando catálogo local');
-    catalog = [...BASE_CATALOG];
+    catalogValidated = false;
+    setSheetStatus('err', '⚠ No se pudo validar el catálogo. Las partidas nuevas de catálogo no se pueden registrar hasta sincronizar.');
+    showToast('Catálogo no validado. Se conserva la última copia para consulta.');
     buildCats();
   }
 
@@ -682,47 +686,28 @@ function toNumber(value) {
 }
 
 function parseSheetCSV(text) {
-  const lines = text.trim().split('\n');
-  if (lines.length < 2) return [];
-  // Find header row — look for ServiceCode column
-  let headerIdx = -1;
-  let header = [];
-  for (let i = 0; i < Math.min(5, lines.length); i++) {
-    const row = parseCSVRow(lines[i]);
-    if (row.some(c => c.toLowerCase().includes('servicecode') || c.toLowerCase().includes('servicio'))) {
-      headerIdx = i;
-      header = row.map(h => h.toLowerCase().trim());
-      break;
-    }
-  }
-  if (headerIdx < 0) return [];
-
-  const ci = h => header.indexOf(h);
-  const codeI   = ci('servicecode');
-  const nameI   = ['servicio','service','nombre'].map(ci).find(x => x >= 0) ?? -1;
-  const catI    = ['categoría','categoria','category','clasificacion'].map(ci).find(x => x >= 0) ?? -1;
-  const unitI   = ['unidad','unit','units'].map(ci).find(x => x >= 0) ?? -1;
-  const resI    = ['sell_residencial','residencial','sell_económico','sell_economico','economico','eco'].map(ci).find(x => x >= 0) ?? -1;
-  const comI    = ['sell_comercial','comercial','sell_estándar','sell_estandar','estándar','estandar','std'].map(ci).find(x => x >= 0) ?? -1;
-  const indI    = ['sell_industrial','industrial','sell_premium','premium','pre'].map(ci).find(x => x >= 0) ?? -1;
-
-  const results = [];
-  for (let i = headerIdx + 1; i < lines.length; i++) {
-    const row = parseCSVRow(lines[i]);
-    if (!row.length || !row[codeI]) continue;
-    const res = toNumber(row[resI]) || 0;
-    const com = toNumber(row[comI]) || 0;
-    const ind = toNumber(row[indI]) || 0;
-    if (!com && !res && !ind) continue;
-    results.push({
-      code: row[codeI] || '',
-      name: (nameI >= 0 ? row[nameI] : '') || row[codeI],
-      cat:  (catI >= 0 ? row[catI] : '') || 'General',
-      unit: (unitI >= 0 ? row[unitI] : '') || 'serv',
-      res:  res || com,
-      com:  com || res,
-      ind:  ind || com || res,
-    });
+  const lines = text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+  if (lines.length<2) throw new Error('Catálogo vacío');
+  const header=parseCSVRow(lines[0]).map(x=>x.trim());
+  const required=['ServiceCode','Linea','Categoria','Servicio','Unidad','Sell_Residencial','Sell_Comercial','Sell_Industrial'];
+  if(required.some(x=>!header.includes(x)))throw new Error('Encabezados de catálogo no válidos');
+  const idx=Object.fromEntries(required.map(x=>[x,header.indexOf(x)])),seen=new Set(),results=[];
+  const price=raw=>{
+    const t=String(raw??'').trim().replace(/[$\s]/g,'');
+    let numeric;
+    if(/^\d+(?:[.,]\d{1,2})?$/.test(t)) numeric=t.replace(',','.');
+    else if(/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(t))numeric=t.replace(/,/g,'');
+    else if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(t))numeric=t.replace(/\./g,'').replace(',','.');
+    else throw new Error('Precio inválido');
+    const n=Number(numeric);if(!Number.isFinite(n)||n<0)throw new Error('Precio inválido');return n;
+  };
+  for(const line of lines.slice(1)){
+    if(!line.trim())continue;
+    const r=parseCSVRow(line);if(r.every(x=>!String(x).trim()))continue;
+    const code=String(r[idx.ServiceCode]||'').trim(),name=String(r[idx.Servicio]||'').trim();
+    const cat=String(r[idx.Categoria]||'').trim(),unit=String(r[idx.Unidad]||'').trim();
+    if(!code||!name||!cat||!unit||seen.has(code))throw new Error('Fila incompleta o código duplicado');
+    seen.add(code);results.push({code,name,cat,unit,res:price(r[idx.Sell_Residencial]),com:price(r[idx.Sell_Comercial]),ind:price(r[idx.Sell_Industrial])});
   }
   return results;
 }
@@ -794,7 +779,7 @@ function lineaNombre() {
   return nivel === 'res' ? 'Residencial' : nivel === 'ind' ? 'Industrial' : 'Comercial';
 }
 
-function setNivel(n) {
+function setNivel(n) { if (window.ayQuoteLocked?.()) { showToast('Resuelve o cierra la cotización registrada antes de editar.'); return; }
   nivel = n;
   document.querySelectorAll('.nv').forEach(b => b.classList.toggle('active', b.dataset.n === n));
   const lineaInput = document.getElementById('c-linea');
@@ -819,7 +804,7 @@ function renderResults(q = '') {
     const bycat = {};
     filtered.forEach(s => { (bycat[s.cat] = bycat[s.cat] || []).push(s); });
     list.innerHTML = Object.keys(bycat).sort().map(cat =>
-      `<div class="sec-lbl" style="margin-top:14px">${cat}</div>` + bycat[cat].map(sCard).join('')
+      `<div class="sec-lbl" style="margin-top:14px">${escapeHtml(cat)}</div>` + bycat[cat].map(sCard).join('')
     ).join('');
   } else {
     list.innerHTML = filtered.map(sCard).join('');
@@ -828,9 +813,9 @@ function renderResults(q = '') {
 
 function sCard(s) {
   const p = gp(s);
-  return `<div class="svc" onclick="openModal('${s.code}')">
-    <div class="svc-info"><div class="svc-name">${s.name}</div><div class="svc-meta">${s.cat} · ${s.unit}</div></div>
-    <div class="svc-price"><div class="svc-pnum">${fmt(p)}</div><div class="svc-punit">/${s.unit}</div></div>
+  return `<div class="svc" onclick="openModal(this.dataset.code)" data-code="${escapeHtml(s.code)}">
+    <div class="svc-info"><div class="svc-name">${escapeHtml(s.name)}</div><div class="svc-meta">${escapeHtml(s.cat)} · ${escapeHtml(s.unit)}</div></div>
+    <div class="svc-price"><div class="svc-pnum">${fmt(p)}</div><div class="svc-punit">/${escapeHtml(s.unit)}</div></div>
     <div class="add-btn" aria-label="Agregar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
   </div>`;
 }
@@ -863,10 +848,10 @@ function dq(d) {
   updSub();
 }
 function closeModalClick(e) { if (e.target === document.getElementById('modal')) document.getElementById('modal').classList.remove('open'); }
-function confirmAdd() {
+function confirmAdd() { if (window.ayQuoteLocked?.()) { showToast('Resuelve o cierra la cotización registrada antes de editar.'); return; }
   if (!modalSvc) return;
   const qty = parseFloat(document.getElementById('mq').value) || 1;
-  items.push({ id: nextId++, desc: modalSvc.name, unit: modalSvc.unit, cant: qty, precio: gp(modalSvc), cat: modalSvc.cat, linea: lineaNombre(), manual: false });
+  items.push({ id: nextId++, desc: modalSvc.name, unit: modalSvc.unit, cant: qty, precio: gp(modalSvc), cat: modalSvc.cat, linea: lineaNombre(), manual: false, serviceCode: modalSvc.code, catalogValidated });
   document.getElementById('modal').classList.remove('open');
   modalSvc = null;
   renderCot(); updateBadge();
@@ -875,7 +860,7 @@ function confirmAdd() {
 
 // ==================== MANUAL ====================
 function toggleManual() { manOpen = !manOpen; document.getElementById('man-form').classList.toggle('open', manOpen); }
-function agregarManual() {
+function agregarManual() { if (window.ayQuoteLocked?.()) { showToast('Resuelve o cierra la cotización registrada antes de editar.'); return; }
   const desc = document.getElementById('m-desc').value.trim();
   const cant = parseFloat(document.getElementById('m-cant').value) || 1;
   const precio = parseFloat(document.getElementById('m-precio').value) || 0;
@@ -992,11 +977,11 @@ function renderCot() {
   }
   acts.style.display = 'block';
   el.innerHTML = items.map((item, i) => {
-    const sub = item.cant * item.precio;
+    const sub = ayMoney(item.cant * ayMoney(item.precio));
     return `<div class="ci-card">
       <div class="ci-info">
-        <div class="ci-name">${i+1}. ${item.desc}</div>
-        <div class="ci-detail">${item.cant} ${item.unit} × ${fmt(item.precio)}</div>
+        <div class="ci-name">${i+1}. ${escapeHtml(item.desc)}</div>
+        <div class="ci-detail">${item.cant} ${escapeHtml(item.unit)} × ${fmt(item.precio)}</div>
       </div>
       <div class="ci-right"><div class="ci-sub">${fmt(sub)}</div></div>
       <button class="ci-del" onclick="delItem(${item.id})" aria-label="Eliminar">
@@ -1004,20 +989,19 @@ function renderCot() {
       </button>
     </div>`;
   }).join('');
-  const sub = items.reduce((s, x) => s + x.cant * x.precio, 0);
-  const iva = sub * 0.16;
-  const tot = sub + iva;
+  const {subtotal: sub, iva, total: tot} = ayTotals(items);
   tots.innerHTML = `<div class="cot-tots">
     <div class="tr"><span>Subtotal sin IVA</span><span>${fmt(sub)}</span></div>
     <div class="tr"><span>IVA 16%</span><span>${fmt(iva)}</span></div>
     <div class="tr big"><span>Total con IVA</span><span>${fmt(tot)}</span></div>
   </div>`;
 }
-function delItem(id) { items = items.filter(x => x.id !== id); renderCot(); updateBadge(); }
+function delItem(id) { if (window.ayQuoteLocked?.()) { showToast('Resuelve o cierra la cotización registrada antes de editar.'); return; } items = items.filter(x => x.id !== id); renderCot(); updateBadge(); }
 function updateBadge() { document.getElementById('bdg').textContent = items.length; }
 
 // ==================== PDF ====================
 async function generarPDF(openWA) {
+  if (!window.ayCanExport?.()) return;
   if (!items.length) { showToast('⚠️ La cotización está vacía'); return; }
 
   const { jsPDF } = window.jspdf;
@@ -1034,7 +1018,7 @@ async function generarPDF(openWA) {
 
   const empresa    = cfg.empresa    || DEFAULT_CFG.empresa;
   const cliente    = document.getElementById('c-cliente').value  || 'Cliente';
-  const folio      = document.getElementById('c-folio').value    || 'COT-001';
+  const folio      = document.getElementById('c-folio').value    || '';
   const fecha      = document.getElementById('c-fecha').value;
   const descServ   = document.getElementById('c-desc').value     || '';
   const lineaServ  = lineaNombre();
@@ -1169,9 +1153,7 @@ async function generarPDF(openWA) {
   doc.text('2. Propuesta económica', M, y);
   y += 4;
 
-  const sub = items.reduce((s, x) => s + x.cant * x.precio, 0);
-  const iva = sub * 0.16;
-  const tot = sub + iva;
+  const {subtotal: sub, iva, total: tot} = ayTotals(items);
 
   // Build table rows — "Alcance comercial" is the full description
   const tableBody = items.map((item, i) => [
@@ -1181,7 +1163,7 @@ async function generarPDF(openWA) {
     item.unit,
     item.cant % 1 === 0 ? String(item.cant) : item.cant.toFixed(1),
     fmtN(item.precio),
-    fmtN(item.cant * item.precio),
+    fmtN(ayMoney(item.cant * ayMoney(item.precio))),
   ]);
 
   // Totals rows
@@ -1350,14 +1332,14 @@ async function generarPDF(openWA) {
     showToast('✓ PDF descargado: ' + filename);
   }
 
-  markCurrentFolioUsed();
+
 }
 
 // ==================== WHATSAPP ====================
 function buildWAMsg() {
   const empresa = cfg.empresa || DEFAULT_CFG.empresa;
   const cliente = document.getElementById('c-cliente').value || 'Cliente';
-  const folio   = document.getElementById('c-folio').value || 'COT-001';
+  const folio   = document.getElementById('c-folio').value || '';
   const fecha   = document.getElementById('c-fecha').value;
   const desc    = document.getElementById('c-desc').value;
   const vigenciaText = getVigenciaTexto();
@@ -1365,9 +1347,7 @@ function buildWAMsg() {
   const tel     = cfg.tel || DEFAULT_CFG.tel;
   const web     = cfg.web || DEFAULT_CFG.web;
   const nivelNombre = lineaNombre();
-  const sub = items.reduce((s, x) => s + x.cant * x.precio, 0);
-  const iva = sub * 0.16;
-  const tot = sub + iva;
+  const {subtotal: sub, iva, total: tot} = ayTotals(items);
 
   let msg = `*COTIZACIÓN — ${empresa.toUpperCase()}*\n`;
   msg += `━━━━━━━━━━━━━━━━━━━━\n`;
@@ -1378,8 +1358,8 @@ function buildWAMsg() {
   if (desc) msg += `🔧 *Servicio:* ${desc}\n`;
   msg += `\n*PARTIDAS*\n`;
   items.forEach((item, i) => {
-    const s = item.cant * item.precio;
-    msg += `\n${i+1}. ${item.desc}\n   ${item.cant} ${item.unit} × ${fmtWA(item.precio)} = *${fmtWA(s)}*\n`;
+    const s = ayMoney(item.cant * ayMoney(item.precio));
+    msg += `\n${i+1}. ${item.desc}\n   ${item.cant} ${escapeHtml(item.unit)} × ${fmtWA(item.precio)} = *${fmtWA(s)}*\n`;
   });
   msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
   msg += `Subtotal:    ${fmtWA(sub)}\nIVA 16%:     ${fmtWA(iva)}\n*TOTAL:      ${fmtWA(tot)}*\n`;
@@ -1393,34 +1373,18 @@ function buildWAMsg() {
 }
 
 function enviarWA() {
+  if (!window.ayCanExport?.()) return;
   if (!items.length) { showToast('⚠️ La cotización está vacía'); return; }
   window.open(`https://wa.me/?text=${encodeURIComponent(buildWAMsg())}`, '_blank');
-  markCurrentFolioUsed();
+
 }
 
 // ==================== FOLIOS / NUEVA COTIZACIÓN ====================
-function getFolioNumber(folio) {
-  const m = String(folio || '').match(/(\d+)/g);
-  return m ? parseInt(m[m.length - 1], 10) : 0;
-}
-
 function setNextFolio() {
-  document.getElementById('c-folio').value = 'COT-' + String(folioNum).padStart(3,'0');
-  folioMarcado = false;
-}
-
-function markCurrentFolioUsed() {
-  if (folioMarcado) return;
-  const actual = getFolioNumber(document.getElementById('c-folio').value);
-  if (actual) folioNum = Math.max(folioNum, actual + 1);
-  else folioNum++;
-  cfg.folioNum = folioNum;
-  try { localStorage.setItem('ay_cfg', JSON.stringify(cfg)); } catch(e) {}
-  folioMarcado = true;
+  document.getElementById('c-folio').value = '';
 }
 
 function nuevaCotizacion() {
-  if (items.length && !folioMarcado) markCurrentFolioUsed();
   items = [];
   nextId = 1;
   ['c-cliente','c-desc','c-ubicacion'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
@@ -1491,188 +1455,200 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 </script>
 
 <script>
-/* ArreglaYa Cotizador — CRM bridge client (producción)
- * The production endpoint is preconfigured; access remains restricted to the account owner.
- * The endpoint is deployed with access restricted to "Only myself".
+/* CRM production bridge. The official folio is assigned only by the authenticated server.
+ * A copied response is accepted only when it is bound to the frozen request and its totals.
+ * No API secrets or CRM customer list are shipped to the public app.
  */
 (() => {
   const CFG_KEY = 'ay_cfg';
-  const EXT_KEY = 'ay_crm_external_id';
-  const MESSAGE_TYPE = 'AY_CRM_BRIDGE_RESULT';
-
+  const STATE_KEY = 'ay_crm_request_v2';
+  const LEGACY_KEY = 'ay_crm_external_id';
   const DEFAULT_CRM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwxGVV3wCqKs3AL5TpChwOJ2vebj45PJjGKfnvg-NyZ7TCOrs0pXWkaOlqfHkL0fv_9/exec';
-  const ARCHIVED_OLD_DEPLOYMENT_ID = 'AKfycbw1jqx96zgSCUihFXLU1asik-Jb10TzQ3EkJUor00Ijv1RrgdwK9ILOjk3Y4GJIzggp';
-
+  let record = null, lastAttempt = 0, recoveryNeeded = false;
+  const field = id => document.getElementById(id);
+  const toast = m => window.showToast(m);
+  const clone = value => JSON.parse(JSON.stringify(value));
+  function readRecord() {
+    const raw = localStorage.getItem(STATE_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (!obj || !/^WEB-[0-9a-f-]{36}$/i.test(obj.id) || !['pending','confirmed','editable'].includes(obj.phase) || !obj.payload || !obj.draft) throw new Error('Solicitud local inválida. No se registrará otra hasta revisarla.');
+    return obj;
+  }
+  function persist(next) {
+    localStorage.setItem(STATE_KEY, JSON.stringify(next));
+    const check = readRecord();
+    if (!check || check.id !== next.id || check.phase !== next.phase) throw new Error('No se pudo conservar la solicitud.');
+    record = check;
+  }
+  function ensureCurrent() {
+    if (recoveryNeeded) throw new Error('Existe una solicitud local que requiere revisión. No generes otra.');
+    const saved = readRecord();
+    if ((saved?.id || '') !== (record?.id || '') || (saved?.phase || '') !== (record?.phase || '')) throw new Error('La solicitud cambió en otra pestaña. Recarga el cotizador.');
+    return saved;
+  }
   function getConfig() {
-    try {
-      const config = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
-      if (!config.crmBridgeUrl || config.crmBridgeUrl.includes(ARCHIVED_OLD_DEPLOYMENT_ID)) {
-        config.crmBridgeUrl = DEFAULT_CRM_ENDPOINT;
-      }
-      return config;
-    } catch (_) {
-      return { crmBridgeUrl: DEFAULT_CRM_ENDPOINT };
-    }
+    try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); }
+    catch (_) { return {}; }
   }
-
-  function saveConfig(config) {
-    localStorage.setItem(CFG_KEY, JSON.stringify(config));
-  }
-
-  function showStatus(message) {
-    if (typeof window.showToast === 'function') window.showToast(message);
-    else alert(message);
-  }
-
-  function injectConfigField() {
-    const feedback = document.getElementById('cfg-feedback-url');
-    const parent = feedback && feedback.closest('.cfg-field');
-    if (!parent || document.getElementById('cfg-crm-bridge-url')) return;
-
-    const field = document.createElement('div');
-    field.className = 'cfg-field';
-    field.innerHTML = '<label for="cfg-crm-bridge-url">URL Web App del CRM de producción</label>' +
-      '<input type="url" id="cfg-crm-bridge-url" placeholder="https://script.google.com/macros/s/.../exec">' +
-      '<div class="hint-text">Endpoint de producción. Ejecuta con tu cuenta y acceso restringido a “Solo yo”.</div>';
-    parent.insertAdjacentElement('afterend', field);
-    document.getElementById('cfg-crm-bridge-url').value = getConfig().crmBridgeUrl || DEFAULT_CRM_ENDPOINT;
-
-    const originalSave = window.guardarConfig;
-    if (typeof originalSave === 'function') {
-      window.guardarConfig = function() {
-        const crmBridgeUrl = document.getElementById('cfg-crm-bridge-url')?.value.trim() || '';
-        originalSave();
-        const config = getConfig();
-        config.crmBridgeUrl = crmBridgeUrl;
-        saveConfig(config);
-      };
-    }
-  }
-
-  function injectSaveButton() {
-    const actions = document.querySelector('#cot-actions .cot-actions');
-    if (!actions || document.getElementById('btn-save-crm-draft')) return;
-    const button = document.createElement('button');
-    button.id = 'btn-save-crm-draft';
-    button.className = 'btn-new';
-    button.type = 'button';
-    button.textContent = 'Registrar cotización en CRM';
-    button.addEventListener('click', saveQuoteToCrm);
-    actions.insertBefore(button, actions.firstChild);
-  }
-
-  function getQuotePayload() {
-    const quoteItems = typeof items !== 'undefined' && Array.isArray(items) ? items : [];
-    if (!quoteItems.length) throw new Error('Agrega al menos una partida.');
-    const client = document.getElementById('c-cliente')?.value.trim();
-    if (!client) throw new Error('Escribe el nombre del cliente.');
-
-    const line = document.getElementById('c-linea')?.value.trim() || window.lineaNombre?.() || '';
-    const description = document.getElementById('c-desc')?.value.trim() || '';
-    const date = document.getElementById('c-fecha')?.value.trim() || '';
-    const validityDays = Number(document.getElementById('c-vigencia')?.value || 15);
-    const notes = document.getElementById('c-anticipo')?.value
-      ? 'Condición comercial: ' + document.getElementById('c-anticipo').value
-      : '';
-
+  function captureDraft() {
     return {
-      quote: {
-        client,
-        line,
-        description,
-        date,
-        validityDays,
-        owner: getConfig().responsable || '',
-        notes
-      },
-      items: quoteItems.map(item => {
-        const service = (typeof catalog !== 'undefined' && Array.isArray(catalog) ? catalog : [])
-          .find(row => row.name === item.desc);
-        return {
-          description: item.desc,
-          category: item.cat || '',
-          unit: item.unit || 'serv',
-          quantity: Number(item.cant),
-          unitPrice: Number(item.precio),
-          line: item.linea || line,
-          manual: Boolean(item.manual),
-          serviceCode: service?.code || ''
-        };
-      })
+      client: field('c-cliente').value.trim(), clientId: field('c-cliente-id').value.trim(),
+      line: lineaNombre(), description: field('c-desc').value.trim(),
+      date: field('c-fecha').value.trim(), validityDays: field('c-vigencia').value,
+      advance: field('c-anticipo').value, location: field('c-ubicacion').value.trim(),
+      items: clone(items)
     };
   }
-
-  function getExternalId(snapshot) {
-    const fingerprint = JSON.stringify(snapshot);
+  function makePayload(draft) {
+    if (!draft.client) throw new Error('Escribe el nombre exacto del cliente registrado en el CRM.');
+    if (!draft.items.length) throw new Error('Agrega al menos una partida.');
+    const rows = draft.items.map(item => {
+      if (!Number.isFinite(Number(item.cant)) || Number(item.cant) <= 0 || !Number.isFinite(Number(item.precio)) || Number(item.precio) < 0 || ayMoney(item.precio) !== Number(item.precio)) throw new Error('Revisa cantidad y precio (máximo dos decimales) de cada partida.');
+      if (!item.manual && (!item.serviceCode || !item.catalogValidated)) throw new Error('Actualiza el catálogo oficial y vuelve a agregar las partidas provenientes de un catálogo no validado.');
+      return {
+        description: String(item.desc || '').trim(), category: item.cat || '', unit: item.unit || 'serv',
+        quantity: Number(item.cant), unitPrice: Number(item.precio), line: item.linea || draft.line,
+        manual: Boolean(item.manual), serviceCode: item.manual ? '' : item.serviceCode
+      };
+    });
+    return { quote: {
+      client: draft.client, clientId: draft.clientId, line: draft.line, description: draft.description,
+      date: draft.date, validityDays: Number(draft.validityDays), owner: getConfig().responsable || cfg.responsable || '',
+      notes: [draft.advance ? 'Condición comercial: ' + draft.advance : '', draft.location ? 'Ubicación: ' + draft.location : ''].filter(Boolean).join('\n')
+    }, items: rows };
+  }
+  function restoreDraft(d) {
+    field('c-cliente').value = d.client || ''; field('c-cliente-id').value = d.clientId || '';
+    field('c-desc').value = d.description || ''; field('c-ubicacion').value = d.location || '';
+    if (d.date) field('c-fecha').value = d.date;
+    setSelectValue('c-vigencia', String(d.validityDays || 15)); setSelectValue('c-anticipo', d.advance || cfg.anticipoDefault);
+    const n = d.line === 'Residencial' ? 'res' : d.line === 'Industrial' ? 'ind' : 'com';
+    nivel = n; document.querySelectorAll('.nv').forEach(b => b.classList.toggle('active', b.dataset.n === n)); field('c-linea').value = lineaNombre();
+    items = clone(d.items || []); nextId = Math.max(0, ...items.map(x => Number(x.id) || 0)) + 1;
+    renderCot(); updateBadge();
+  }
+  function recoverLegacy() {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(LEGACY_KEY) || 'null'); } catch (_) { return; }
+    if (!saved?.id || !saved.fingerprint) return;
+    const previous = JSON.parse(saved.fingerprint);
+    if (!previous.quote || !Array.isArray(previous.items)) return;
+    const q=previous.quote;
+    const draft = {client:q.client,clientId:'',line:q.line,description:q.description,date:q.date,validityDays:q.validityDays,
+      advance:String(q.notes||'').replace(/^Condición comercial: /,''),location:'',
+      items:previous.items.map((x,i)=>({id:i+1,desc:x.description,cat:x.category,unit:x.unit,cant:x.quantity,precio:x.unitPrice,linea:x.line,manual:x.manual,serviceCode:x.serviceCode,catalogValidated:false}))};
+    persist({id:saved.id,phase:'pending',payload:previous,draft,legacy:true});
+    sessionStorage.removeItem(LEGACY_KEY);
+  }
+  window.ayQuoteLocked = () => recoveryNeeded || !!record && ['pending','confirmed'].includes(record.phase);
+  window.ayCanExport = () => {
+    try { ensureCurrent(); }
+    catch (e) { toast(e.message); return false; }
+    if (record?.phase !== 'confirmed' || !record.receipt || field('c-folio').value !== record.receipt.folio) {
+      toast('Primero registra la cotización y confirma la respuesta del CRM.'); return false;
+    }
+    const d=captureDraft(), expected=record.draft;
+    // Client ID can be filled from the confirmed receipt after the original request.
+    d.clientId=expected.clientId;
+    if (JSON.stringify(d) !== JSON.stringify(expected)) { toast('El borrador no coincide con la cotización confirmada.'); return false; }
+    return true;
+  };
+  function refresh() {
+    const locked = window.ayQuoteLocked();
+    for (const id of ['c-cliente','c-cliente-id','c-desc','c-ubicacion','c-vigencia','c-anticipo']) field(id).disabled = locked;
+    field('c-folio').value = record?.phase === 'confirmed' ? record.receipt.folio : '';
+    field('c-folio').placeholder = 'Pendiente de CRM';
+    const status = field('crm-flow-status'), request=field('crm-flow-request');
+    status.textContent = recoveryNeeded ? 'Solicitud local no recuperable. Revisa el CRM antes de continuar.' :
+      record?.phase === 'confirmed' ? 'Folio verificado ' + record.receipt.folio + ' · ' + record.receipt.partidas + ' partidas' :
+      record?.phase === 'pending' ? 'Solicitud pendiente de comprobante. Reintenta la misma solicitud o consulta su estado sin escribir.' :
+      record?.phase === 'editable' ? 'Solicitud rechazada sin registro; corrige y reenvía con el mismo identificador.' :
+      'El CRM asigna el folio oficial. No se genera un consecutivo local.';
+    request.textContent = record ? 'ID de solicitud: ' + record.id : '';
+    field('btn-save-crm-draft').textContent = record?.phase === 'pending' ? 'Reintentar misma solicitud' : 'Registrar y obtener folio';
+    field('btn-save-crm-draft').disabled = recoveryNeeded || record?.phase === 'confirmed';
+    field('btn-check-crm').hidden = record?.phase !== 'pending';
+    field('crm-receipt-block').hidden = record?.phase !== 'pending';
+    field('btn-crm-new').disabled = recoveryNeeded || record?.phase === 'pending';
+    field('btn-crm-new').hidden = !items.length && !record;
+    document.querySelectorAll('#cot-actions .btn-pdf,#cot-actions .btn-wa-pdf,#cot-actions .btn-wa,.ci-del').forEach(button => {
+      button.disabled = button.classList.contains('ci-del') ? locked : record?.phase !== 'confirmed';
+    });
+  }
+  function openRequest(action) {
+    if (recoveryNeeded || Date.now() - lastAttempt < 1500) return;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(EXT_KEY) || 'null');
-      if (saved && saved.fingerprint === fingerprint && saved.id) return saved.id;
-      const id = 'WEB-' + crypto.randomUUID();
-      sessionStorage.setItem(EXT_KEY, JSON.stringify({ id, fingerprint }));
-      return id;
-    } catch (_) {
-      return 'WEB-' + crypto.randomUUID();
-    }
+      ensureCurrent();
+      if (record?.phase === 'confirmed') throw new Error('La cotización ya tiene folio.');
+      if (action === 'verify' && record?.phase !== 'pending') return;
+      if (record?.phase !== 'pending') {
+        const draft=captureDraft(), payload=makePayload(draft);
+        const id=record?.id || 'WEB-'+crypto.randomUUID();
+        persist({id,phase:'pending',payload,draft});
+      }
+      const frozen=record;
+      const payload={...frozen.payload, externalId:frozen.id, requestId:frozen.id, action};
+      const form=document.createElement('form'); form.method='POST'; form.action=DEFAULT_CRM_ENDPOINT;
+      form.target='_blank'; form.rel='noopener'; form.style.display='none';
+      const input=document.createElement('input'); input.type='hidden'; input.name='payload'; input.value=JSON.stringify(payload);
+      form.appendChild(input); document.body.appendChild(form);
+      lastAttempt=Date.now(); refresh(); form.submit(); setTimeout(()=>form.remove(),3000);
+      toast('Consulta la respuesta de Google y pégala aquí. El envío por sí solo no confirma el registro.');
+    } catch (error) { toast(error.message); refresh(); }
   }
-
-  function saveQuoteToCrm() {
-    const endpoint = getConfig().crmBridgeUrl;
-    if (!endpoint) {
-      showStatus('Configura la URL Web App del CRM de producción en Config.');
-      return;
-    }
-
-    let snapshot;
-    try { snapshot = getQuotePayload(); }
-    catch (error) { showStatus('⚠️ ' + error.message); return; }
-
-    const externalId = getExternalId(snapshot);
-    const payload = { ...snapshot, externalId, requestId: externalId };
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = endpoint;
-    form.target = '_blank';
-    form.rel = 'noopener';
-    form.style.display = 'none';
-    const input = document.createElement('input');
-    input.type = 'hidden';
-    input.name = 'payload';
-    input.value = JSON.stringify(payload);
-    form.appendChild(input);
-    document.body.appendChild(form);
-    form.submit();
-    setTimeout(() => form.remove(), 3000);
-
-    showStatus('Solicitud enviada a Google. Revisa la pestaña de respuesta y confirma el folio antes de generar el PDF.');
+  function acceptReceipt() {
+    try {
+      ensureCurrent(); if(record?.phase!=='pending') throw new Error('No hay solicitud pendiente.');
+      const receipt=JSON.parse(field('crm-receipt').value.trim());
+      if(receipt.requestId!==record.id) throw new Error('La respuesta pertenece a otra solicitud o a una versión anterior del puente.');
+      if(receipt.ok!==true) {
+        if(receipt.status==='REJECTED') {
+          persist({...record,phase:'editable'});
+          field('crm-receipt').value='';refresh();
+          toast('CRM no registró la solicitud. Corrige: '+String(receipt.error||'datos inválidos'));return;
+        }
+        throw new Error(String(receipt.error||'El CRM no confirmó el registro.'));
+      }
+      const want=ayTotals(record.payload.items.map(x=>({cant:x.quantity,precio:x.unitPrice})));
+      if(receipt.status!=='VERIFIED'||!/^AY-\d{4}-\d{4}$/.test(String(receipt.folio||''))||
+         !/^REG-\d{4}-\d{4}$/.test(String(receipt.cotizacionId||''))||!receipt.clienteId||receipt.folio.slice(3)!==receipt.cotizacionId.slice(4)||
+         receipt.partidas!==record.payload.items.length||
+         ['subtotal','iva','total'].some(k=>typeof receipt[k]!=='number'||ayMoney(receipt[k])!==want[k])) throw new Error('El comprobante no coincide con el folio, las partidas o los importes.');
+      if(record.draft.clientId && record.draft.clientId!==receipt.clienteId) throw new Error('El cliente de la respuesta no coincide.');
+      persist({...record,phase:'confirmed',receipt});field('crm-receipt').value='';
+      refresh();toast('Folio '+receipt.folio+' confirmado; PDF y WhatsApp habilitados.');
+    } catch(error) {toast(error instanceof SyntaxError?'Pega el JSON completo de la respuesta de Google.':error.message);}
   }
-
-  function wrapNewQuote() {
-    const original = window.nuevaCotizacion;
-    if (typeof original !== 'function' || original.__crmWrapped) return;
-    const wrapped = function() {
-      try { sessionStorage.removeItem(EXT_KEY); } catch (_) {}
-      const button = document.getElementById('btn-save-crm-draft');
-      if (button) { button.disabled = false; button.textContent = 'Guardar borrador en CRM'; }
-      return original.apply(this, arguments);
-    };
-    wrapped.__crmWrapped = true;
-    window.nuevaCotizacion = wrapped;
+  function initBridge() {
+    const parent=field('cfg-feedback-url').closest('.cfg-field');
+    const config=document.createElement('div');config.className='cfg-field';
+    config.innerHTML='<label for="cfg-crm-bridge-url">URL Web App CRM de producción</label><input id="cfg-crm-bridge-url" type="url" readonly><div class="hint-text">Puente privado de producción verificado. El folio se asigna desde el CRM.</div>';
+    parent.insertAdjacentElement('afterend',config); field('cfg-crm-bridge-url').value=DEFAULT_CRM_ENDPOINT;
+    const originalSave=window.guardarConfig;
+    window.guardarConfig=function(){if(window.ayQuoteLocked()){toast('Finaliza el registro actual antes de cambiar la configuración.');return;}
+      originalSave(); cfg.crmBridgeUrl=DEFAULT_CRM_ENDPOINT; localStorage.setItem(CFG_KEY,JSON.stringify(cfg));};
+    const panel=document.createElement('div');panel.className='cot-hdr';panel.style.marginTop='8px';
+    panel.innerHTML='<div class="cot-lbl">Registro en CRM de producción</div><p id="crm-flow-status" role="status" style="font-size:14px;line-height:1.4;margin:8px 0"></p><div id="crm-flow-request" style="font-size:11px;overflow-wrap:anywhere;margin-bottom:8px"></div><div class="cot-actions"><button id="btn-save-crm-draft" class="btn-new" type="button">Registrar y obtener folio</button><button id="btn-check-crm" class="btn-new" type="button" hidden>Consultar solicitud sin escribir</button></div><div id="crm-receipt-block" hidden><label for="crm-receipt" class="cot-lbl">Copia la respuesta JSON completa de Google</label><textarea id="crm-receipt" class="cot-inp" rows="4" style="width:100%;margin:8px 0" placeholder="{ &quot;ok&quot;: true, … }"></textarea><button id="btn-confirm-crm" class="btn-new" type="button">Confirmar folio y habilitar PDF</button></div><button class="btn-new" id="btn-crm-new" type="button">Nueva cotización</button>';
+    field('cot-actions').insertAdjacentElement('beforebegin',panel);
+    field('btn-save-crm-draft').onclick=()=>openRequest('register');
+    field('btn-check-crm').onclick=()=>openRequest('verify');field('btn-confirm-crm').onclick=acceptReceipt;
+    field('btn-crm-new').onclick=()=>window.nuevaCotizacion();
+    const origRender=window.renderCot;window.renderCot=function(){origRender.apply(this,arguments);refresh();};
+    const origNew=window.nuevaCotizacion;window.nuevaCotizacion=function(){
+      try{ensureCurrent();if(record?.phase==='pending')throw new Error('Primero resuelve la solicitud pendiente; no se creará un folio nuevo.');
+        if((items.length||record)&&!confirm('¿Iniciar otra cotización? La registrada permanecerá en el CRM.'))return;
+        localStorage.removeItem(STATE_KEY);record=null;sessionStorage.removeItem(LEGACY_KEY);
+        origNew.apply(this,arguments);field('c-cliente-id').value='';field('crm-receipt').value='';refresh();
+      }catch(error){toast(error.message);}};
+    try {record=readRecord();if(!record)recoverLegacy();if(record)restoreDraft(record.draft);}
+    catch(e){recoveryNeeded=true;toast(e.message);}
+    refresh();
+    window.addEventListener('storage',e=>{if(e.key===STATE_KEY){toast('La solicitud cambió en otra pestaña. Recarga antes de continuar.');}});
   }
-
-  function init() {
-    injectConfigField();
-    injectSaveButton();
-    wrapNewQuote();
-    new MutationObserver(() => {
-      injectConfigField();
-      injectSaveButton();
-      wrapNewQuote();
-    }).observe(document.body, { childList: true, subtree: true });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-  else init();
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initBridge,{once:true});else initBridge();
 })();
 </script>
 </body>
 </html>
+

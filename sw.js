@@ -1,4 +1,4 @@
-const CACHE='arreglaya-cotizador-v3-4';
+const CACHE='arreglaya-cotizador-v3-5-crm';
 const ASSETS=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -34,3 +34,4 @@ self.addEventListener('fetch', e => {
 
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
 });
+
